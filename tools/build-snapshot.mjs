@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fetchNational, DEFAULT_CACHE, CACHE_VERSION } from './fetch-national.mjs';
 import { enrichWildnet, WILDNET_KEY } from './enrich-wildnet.mjs';
 import { buildKoalaNames } from './build-koala-names.mjs';
+import { fetchJSON } from './net.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.argv[2] || path.join(ROOT, '..', 'koala-spotter-2000', 'data');
@@ -18,14 +19,7 @@ const AGG_CELLS = [2, 1, 0.5, 0.25, 0.1, 0.05, 0.025, 0.01];
 const AGG_SINGLE_MAX_IDX = 4;                             // cells >= 0.1° fit in one file each
 const DAY = 86400000;
 
-async function getJSON(url, tries = 4) {
-  for (let i = 0; ; i++) {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
-    try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json(); if (j.error) throw new Error(j.error.message); return j; }
-    catch (e) { if (i >= tries - 1) throw e; await new Promise(res => setTimeout(res, 1500 * (i + 1))); }
-    finally { clearTimeout(t); }
-  }
-}
+const getJSON = url => fetchJSON(url, { timeoutMs: 45000 });
 const qs = o => new URLSearchParams(o).toString();
 
 const t0 = Date.now();
@@ -63,7 +57,7 @@ try {
   let url = `${ODATA}?$filter=scientificName eq 'Phascolarctos cinereus'&$select=catalogNumber,sex,reproductiveCondition,eventTime,habitat,samplingProtocol,reserve,county,eventRemarks`;
   let page = 0;
   while (url) {
-    const j = await getJSON(url, 3); page++;
+    const j = await getJSON(url); page++;
     for (const r of j.value || []) {
       const sex = clean(r.sex), rep = clean(r.reproductiveCondition), hab = clean(r.habitat), pro = clean(r.samplingProtocol), res = clean(r.reserve), cty = clean(r.county), rem = clean(r.eventRemarks), tm = toMin(r.eventTime);
       if (!(sex || rep || hab || pro || res || cty || rem || tm != null)) continue;

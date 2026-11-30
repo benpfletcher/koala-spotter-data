@@ -3,6 +3,7 @@
 import { readFile, writeFile, rename, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { fetchJSON } from './net.mjs';
 export const RESOURCE = 'e2abf1f6-edac-4d99-a2ca-8eb4dd91f1e8';
 export const SOURCE = `https://www.data.qld.gov.au/dataset/koala-hospital-data/resource/${RESOURCE}`;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -65,9 +66,7 @@ export async function buildKoalaNames(rows, cacheFile=path.join(ROOT,'..','hospi
       const records=[];let total=null;
       do {
         const q=new URLSearchParams({resource_id:RESOURCE,limit:'10000',offset:String(records.length),fields:'Record No,Koala Name,Date Time,LAT,LNG,Adult Gender,Koala Suburb',sort:'_id asc'});
-        const response=await fetch('https://www.data.qld.gov.au/api/3/action/datastore_search?'+q,{signal:AbortSignal.timeout(30000)});
-        if(!response.ok)throw Error('Hospital source HTTP '+response.status);
-        const j=await response.json();
+        const j=await fetchJSON('https://www.data.qld.gov.au/api/3/action/datastore_search?'+q,{timeoutMs:60000});
         if(!j.success || !j.result?.records?.length || (total!==null && total!==j.result.total))throw Error('Incomplete hospital name response');
         total=j.result.total;records.push(...j.result.records);
       } while(records.length<total);

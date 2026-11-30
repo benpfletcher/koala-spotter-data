@@ -17,6 +17,7 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { observationType, nationalDetail } from './observation-detail.mjs';
+import { fetchJSON } from './net.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_CACHE = path.join(ROOT, '..', 'national-cache.json');
@@ -34,14 +35,7 @@ const NSW_ROUGH = r => r.lat <= -28.1 && r.lat >= -37.6 && r.lon >= 140.9 && r.l
 const BAND_MAX = 2500, PAGE = 300, CONCURRENCY = 4, DAY = 86400000;
 const BASE = `taxonKey=${TAXON}&country=AU&hasCoordinate=true&hasGeospatialIssue=false&occurrenceStatus=PRESENT`;
 
-async function getJSON(url, tries = 5) {
-  for (let i = 0; ; i++) {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 180000);
-    try { const r = await fetch(url, { signal: ctl.signal, headers: { 'user-agent': 'koala-spotter-snapshot (benpfletcher@gmail.com)' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
-    catch (e) { if (i >= tries - 1) throw e; await new Promise(res => setTimeout(res, 3000 * (i + 1))); }
-    finally { clearTimeout(t); }
-  }
-}
+const getJSON = url => fetchJSON(url, { timeoutMs: 180000, headers: { 'user-agent': 'koala-spotter-snapshot (benpfletcher@gmail.com)' } });
 const count = q => getJSON(`${API}/occurrence/search?${BASE}&${q}&limit=0`).then(j => j.count);
 
 export async function listDatasets() {

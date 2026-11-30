@@ -2,6 +2,8 @@ name: Rebuild koala snapshot
 on:
   schedule:
     - cron: '17 18 * * *'   # 04:17 Sydney time, daily
+    - cron: '17 22 * * *'   # backup: only builds if today's snapshot is missing
+    - cron: '17 2 * * *'    # second backup, same rule
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -11,22 +13,34 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - name: Skip a backup run when a fresh snapshot is already published
+        id: fresh
+        if: github.event_name == 'schedule' && github.event.schedule != '17 18 * * *'
+        run: |
+          node -e 'const b=require("./latest.json").b, h=(Date.now()-Date.parse(b))/36e5; console.log("published snapshot", b, "is", h.toFixed(1), "h old"); require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "skip=" + (h < 12) + "\n")'
+      - uses: actions/setup-node@v5
+        if: steps.fresh.outputs.skip != 'true'
         with:
           node-version: 22
       - name: Build snapshot from NSW BioNet + national atlases via GBIF
+        if: steps.fresh.outputs.skip != 'true'
         run: node tools/build-snapshot.mjs out
       - name: Validate nationwide coverage before publication
+        if: steps.fresh.outputs.skip != 'true'
         run: node tools/validate-snapshot.mjs out .
       - name: Verify every tile, record ID and aggregate count
+        if: steps.fresh.outputs.skip != 'true'
         run: node tools/audit-snapshot.mjs out
       - name: Replace published files
+        if: steps.fresh.outputs.skip != 'true'
         run: |
           rm -rf p a meta.json latest.json
           mv out/* . && rmdir out
       - name: Commit and push
+        if: steps.fresh.outputs.skip != 'true'
         run: |
           git config user.name "koala-snapshot-bot"
           git config user.email "actions@users.noreply.github.com"

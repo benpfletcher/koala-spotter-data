@@ -5,6 +5,7 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { clean, observationType } from './observation-detail.mjs';
+import { fetchJSON } from './net.mjs';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const WILDNET_KEY = 'e4473544-f4cd-4429-b791-39d6e1fdb0a4';
 const API = 'https://wildnet-pub.science-data.qld.gov.au/api/v1';
@@ -12,13 +13,8 @@ const DAY = 86400000;
 // ALA rate-limits anonymous bursts with 403/429: identify the client and wait properly before retrying.
 const HEADERS = {'User-Agent':'koala-spotter-data/1.0 (+https://github.com/benpfletcher/koala-spotter-data; benpfletcher@gmail.com)',Accept:'application/json'};
 const pause = ms => new Promise(r=>setTimeout(r,ms));
-async function json(url) {
-  for(let i=0;;i++) {
-    let limited=false;
-    try { const r=await fetch(url,{headers:HEADERS,signal:AbortSignal.timeout(45000)}); limited=r.status===403||r.status===429; if(!r.ok)throw Error(`HTTP ${r.status}: ${url}`); return await r.json(); }
-    catch(e) { if(i===(limited?5:3))throw e; await pause(limited?30000*(i+1):1000*(i+1)); }
-  }
-}
+// ALA answers bursts with 403/429, so 403 counts as temporary here; waits grow to 60 s within the shared budget.
+const json = url => fetchJSON(url, { headers: HEADERS, timeoutMs: 45000, retryStatus: [403] });
 const BULK_FIELDS = ['sighting_id','taxon_id','restricted_record','sighting_date','project_name','src_name','site_visit_start_date','site_visit_end_date'];
 function compactBulk(r) { return Object.fromEntries(BULK_FIELDS.filter(k=>r[k]!=null).map(k=>[k,r[k]])); }
 async function save(file,data) {
