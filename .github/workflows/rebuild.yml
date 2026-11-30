@@ -1,9 +1,11 @@
 name: Rebuild koala snapshot
 on:
   schedule:
-    - cron: '17 18 * * *'   # 04:17 Sydney time, daily
-    - cron: '17 22 * * *'   # backup: only builds if today's snapshot is missing
-    - cron: '17 2 * * *'    # second backup, same rule
+    # Primary start is Vercel Cron at 3:30am Sydney (eucalypt-australia.app/api/nightly-snapshot), because
+    # GitHub runs schedules hours late. These are backups: each builds only if the published snapshot is over 12 h old.
+    - cron: '17 18 * * *'
+    - cron: '17 22 * * *'
+    - cron: '17 2 * * *'
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -18,7 +20,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Skip a backup run when a fresh snapshot is already published
         id: fresh
-        if: github.event_name == 'schedule' && github.event.schedule != '17 18 * * *'
+        if: github.event_name == 'schedule'
         run: |
           node -e 'const b=require("./latest.json").b, h=(Date.now()-Date.parse(b))/36e5; console.log("published snapshot", b, "is", h.toFixed(1), "h old"); require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "skip=" + (h < 12) + "\n")'
       - uses: actions/setup-node@v5
