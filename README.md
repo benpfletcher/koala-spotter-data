@@ -26,10 +26,10 @@ project, method, notes, demographics and licensed photos where available). Exact
 are matched through ALA, then public Queensland sighting dates replace missing/broad GBIF dates;
 the GBIF date and survey interval remain in the detail object. Coordinates remain GBIF WGS84.
 `wildnet-detail-cache.json` persists the complete ID crosswalk, public date feed and bounded detail
-responses. Each daily build fetches up to 500 missing detail responses, newest first, then refreshes
+responses, retaining only the fields used to check access and enrich public records. Each daily build fetches up to 500 missing detail responses, newest first, then refreshes
 responses older than 30 days after the backlog. Unknown methods stay unknown; hospital records
 never imply injury or death. The first release enriches existing snapshot IDs using
 `tools/enrich-snapshot.mjs`; subsequent daily builds continue the normal source refresh.
 
 `WILDNET_DETAIL_LIMIT=0` applies cached evidence without requesting more individual records.
-Every build checks complete crosswalk paging; incomplete enrichment aborts publication.
+Every build checks complete crosswalk paging; incomplete enrichment aborts publication. The workflow stages only the feed and explicitly named caches. If a cache exceeds 95 MiB, its previous committed version is retained without blocking a valid feed update.

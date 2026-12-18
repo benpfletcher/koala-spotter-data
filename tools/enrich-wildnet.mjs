@@ -16,9 +16,22 @@ const pause = ms => new Promise(r=>setTimeout(r,ms));
 // ALA answers bursts with 403/429, so 403 counts as temporary here; waits grow to 60 s within the shared budget.
 const json = url => fetchJSON(url, { headers: HEADERS, timeoutMs: 45000, retryStatus: [403] });
 const BULK_FIELDS = ['sighting_id','taxon_id','restricted_record','sighting_date','project_name','src_name','site_visit_start_date','site_visit_end_date'];
-function compactBulk(r) { return Object.fromEntries(BULK_FIELDS.filter(k=>r[k]!=null).map(k=>[k,r[k]])); }
+const DETAIL_CHECKS = ['sighting_id','taxon_id','restricted_record','taxon_confidentiality','sighting_confidentiality','source_release_restriction','project_release_restriction'];
+const RESTRICTIONS = DETAIL_CHECKS.slice(2);
+const DETAIL_FIELDS = [...DETAIL_CHECKS,'identification_method','samplingProtocol','occurrenceRemarks','project_name','datasetName','survey_method','sex','age','vetting_stage','locality','sighting_notes'];
+const pick = (r, fields) => Object.fromEntries(fields.filter(k=>r[k]!=null).map(k=>[k,r[k]]));
+function compactBulk(r) { return pick(r,BULK_FIELDS); }
+export function compactWildnetDetail(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  // Keep the checks even for restricted or mismatched records so they still fall back to bulk data.
+  const accessible = r.taxon_id === 860 && !RESTRICTIONS.some(k=>r[k]);
+  return pick(r,accessible ? DETAIL_FIELDS : DETAIL_CHECKS);
+}
 async function save(file,data) {
-  if(data.records && !Array.isArray(data.records))data.records=Object.fromEntries(Object.entries(data.records).map(([k,r])=>[k,compactBulk(r)])); await writeFile(file+'.tmp',JSON.stringify(data)); await rename(file+'.tmp',file); }
+  if(data.records && !Array.isArray(data.records))data.records=Object.fromEntries(Object.entries(data.records).map(([k,r])=>[k,compactBulk(r)]));
+  if(data.details) for(const entry of Object.values(data.details)) if(entry?.record) entry.record=compactWildnetDetail(entry.record);
+  await writeFile(file+'.tmp',JSON.stringify(data)); await rename(file+'.tmp',file);
+}
 async function read(file,fallback) { try{return JSON.parse(await readFile(file,'utf8'));}catch{return fallback;} }
 export function applyWildnet(row, record, full = null) {
   if(record.taxon_id !== 860 || record.restricted_record || !record.sighting_id) return false;
